@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/bin/python -m pytest *)",
+      "Bash(backend/.venv/bin/python -m pytest *)",
+      "Bash(node_modules/.bin/vitest run *)",
+      "Bash(frontend/node_modules/.bin/vitest run *)",
+      "Bash(node_modules/.bin/tsc -b)",
+      "Bash(node_modules/.bin/tsc -b *)",
+      "Bash(frontend/node_modules/.bin/tsc -b *)",
+      "Bash(.venv/bin/pip list *)",
+      "Bash(backend/.venv/bin/pip list *)"
+    ]
+  }
+}
