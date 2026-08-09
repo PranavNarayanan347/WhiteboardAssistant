@@ -22,7 +22,13 @@ from .asr import Transcriber, build_transcriber, duration_s
 from .config import settings
 from .insight import InsightEngine, build_insight_engine
 from .mode import Mode, confirmation
-from .perception import PerceptionError, Perceiver, build_perceiver
+from .perception import (
+    MockPerceiver,
+    PerceptionError,
+    Perceiver,
+    build_perceiver,
+    perception_label,
+)
 from .session import Session, SessionStore
 
 logging.basicConfig(
@@ -66,7 +72,10 @@ async def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "mock_models": settings.use_mock,
-        "perception_model": settings.perception_model,
+        # Reported as provider/model, and reflects what was actually built —
+        # a configured provider that fell back to mock says so here.
+        "perception": perception_label(),
+        "perception_mocked": isinstance(app.state.perceiver, MockPerceiver),
         "insight_model": settings.insight_model,
     }
 

@@ -2,6 +2,9 @@ fastapi>=0.115
 uvicorn[standard]>=0.32
 python-dotenv>=1.0
 openai>=1.55
+# Only needed for PERCEPTION_PROVIDER=claude; imported lazily so the OpenAI
+# path doesn't depend on it.
+anthropic>=0.121
 numpy>=2.0
 faster-whisper>=1.1
 

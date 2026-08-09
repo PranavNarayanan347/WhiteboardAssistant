@@ -147,6 +147,34 @@ What did **not** work: decoding incrementally while the user is still speaking.
 See the note at the top of `backend/app/asr.py` — Whisper returns one segment
 for a continuous utterance, so no prefix is ever safe to commit.
 
+### Perception can run on Claude instead
+
+Handwriting is the §6 risk, and a second vendor is the cheapest way to tell
+whether a bad read is the board or the model. `PERCEPTION_PROVIDER=claude` moves
+that one stage; the insight engine and ASR don't move, so a swap changes one
+variable at a time. Four reads of the same board:
+
+| provider / model | median | regions |
+|---|---|---|
+| `openai/gpt-4o` | 1.9s | 2–3 |
+| `claude/claude-sonnet-5` | 3.5s | 3, every time |
+| `claude/claude-opus-5` | 5.5s | 3, every time |
+| `claude/claude-haiku-4-5` | — | unusable |
+
+Opus is the most capable and the wrong choice: at ~5.5s it alone exceeds the
+§5 settle-to-card budget of 2–4s. Sonnet is the usable Claude option, and still
+costs roughly double gpt-4o. Haiku is excluded on correctness, not speed — about
+one read in three came back as truncated JSON, and the ones that parsed often
+had an empty `regions` list with only the raw transcription filled in. Raising
+`max_tokens` didn't help; it stops with `end_turn` after ~70 tokens, so it's
+breaking the structured-output contract rather than running out of room.
+
+Support for the tuning parameters doesn't follow model family — `sonnet-5` takes
+`effort` but rejects `fallbacks`, and the 4-5 models take neither. Sending an
+unsupported one is a hard 400, so rather than keep a capability table that goes
+stale every time a model ships, `perception_claude.py` drops each parameter the
+first time a model refuses it and remembers that for the process.
+
 ## Tests
 
 ```bash
@@ -179,7 +207,9 @@ each, so you can see what it actually read before trusting anything built on top
 
 Each stage is isolated behind a small protocol, per §8:
 
-- **Perception** — `Perceiver` in `backend/app/perception.py` → a self-hosted VLM
+- **Perception** — `Perceiver` in `backend/app/perception.py` → a self-hosted VLM.
+  A second implementation already exists in `perception_claude.py`; select it
+  with `PERCEPTION_PROVIDER=claude`.
 - **ASR** — `Transcriber` in `backend/app/asr.py` → hosted streaming ASR, or a bigger local model via `WHISPER_MODEL`
 - **Insight** — `InsightModel` in `backend/app/insight.py`, kept separate from perception on purpose
 - **TTS** — `StreamingSpeaker` in `frontend/src/speech.ts` → a hosted streaming voice

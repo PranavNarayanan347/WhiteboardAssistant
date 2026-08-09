@@ -19,20 +19,26 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.config import settings  # noqa: E402
-from app.perception import PerceptionError, build_perceiver  # noqa: E402
+from app.perception import (  # noqa: E402
+    MockPerceiver,
+    PerceptionError,
+    build_perceiver,
+    perception_label,
+)
 
 
 async def main(paths: list[str]) -> int:
-    if settings.use_mock:
+    perceiver = build_perceiver()
+    # Whether this is mocked depends on the configured provider, not on any one
+    # key, so ask the perceiver that was actually built.
+    if isinstance(perceiver, MockPerceiver):
         print(
-            "No OPENAI_API_KEY set — this would only exercise the mock perceiver.\n"
-            "Add a key to .env to check real handwriting.",
+            "Perception is in mock mode — this would not exercise a real model.\n"
+            "Set the API key for your PERCEPTION_PROVIDER in .env to check handwriting.",
             file=sys.stderr,
         )
         return 2
 
-    perceiver = build_perceiver()
     failures = 0
 
     for path_str in paths:
@@ -54,7 +60,7 @@ async def main(paths: list[str]) -> int:
             failures += 1
             continue
 
-        print(f"took {time.perf_counter() - started:.2f}s using {settings.perception_model}")
+        print(f"took {time.perf_counter() - started:.2f}s using {perception_label()}")
         print(f"summary: {board.summary}")
         for region in board.regions:
             print(f"  [{region.id}] {region.type:<8} {region.content}")

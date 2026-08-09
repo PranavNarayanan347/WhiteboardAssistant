@@ -167,13 +167,42 @@ class OpenAIPerceiver:
         )
 
 
+def perception_label() -> str:
+    """Which model perception will actually use, for `/health` and the CLI."""
+    if settings.perception_provider == "claude":
+        return f"claude/{settings.claude_perception_model}"
+    return f"openai/{settings.perception_model}"
+
+
 def build_perceiver() -> Perceiver:
-    if settings.use_mock:
+    # An explicit request for canned output wins over any provider, so
+    # MOCK_MODELS=true never reaches the network.
+    if settings.mock_models:
+        log.warning("perception running in MOCK mode (MOCK_MODELS)")
+        return MockPerceiver()
+
+    if settings.perception_provider == "claude":
+        # A missing key degrades to mock rather than killing startup: this runs
+        # at import, and the rest of the app is still useful without vision.
+        if not settings.anthropic_api_key:
+            log.warning(
+                "PERCEPTION_PROVIDER=claude but ANTHROPIC_API_KEY is unset — "
+                "perception running in MOCK mode"
+            )
+            return MockPerceiver()
+
+        from .perception_claude import build_claude_perceiver
+
+        log.info("perception: %s", perception_label())
+        return build_claude_perceiver()
+
+    if not settings.openai_api_key:
         log.warning("perception running in MOCK mode (no OPENAI_API_KEY)")
         return MockPerceiver()
 
     from openai import AsyncOpenAI
 
+    log.info("perception: %s", perception_label())
     return OpenAIPerceiver(
         AsyncOpenAI(api_key=settings.openai_api_key, timeout=45.0),
         settings.perception_model,

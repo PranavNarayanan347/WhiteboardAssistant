@@ -41,6 +41,23 @@ class Settings:
         default_factory=lambda: os.getenv("INSIGHT_MODEL", "gpt-4o-mini")
     )
 
+    # Perception alone is swappable to another vendor (§8): "openai" or
+    # "claude". The insight engine and ASR are unaffected either way.
+    perception_provider: str = field(
+        default_factory=lambda: os.getenv("PERCEPTION_PROVIDER", "openai").strip().lower()
+    )
+    anthropic_api_key: str | None = field(
+        default_factory=lambda: os.getenv("ANTHROPIC_API_KEY") or None
+    )
+    claude_perception_model: str = field(
+        default_factory=lambda: os.getenv("CLAUDE_PERCEPTION_MODEL", "claude-sonnet-5")
+    )
+    # Only the `-5` generation accepts this; it is dropped for models that
+    # reject it, so it is safe to leave set.
+    claude_perception_effort: str = field(
+        default_factory=lambda: os.getenv("CLAUDE_PERCEPTION_EFFORT", "low")
+    )
+
     # When true (or when no API key is present) perception/insight return
     # deterministic canned output so the pipeline is testable without a key.
     mock_models: bool = field(default_factory=lambda: _flag("MOCK_MODELS", False))
