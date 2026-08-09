@@ -15,6 +15,7 @@ from app.perception import (
     OpenAIPerceiver,
     PerceptionError,
     _PerceptionOutput,
+    _PerceptionRegion,
 )
 from app.schemas import BoardState, Region
 
@@ -69,7 +70,7 @@ def test_blank_board_digest() -> None:
 async def test_sends_image_as_data_url_with_system_prompt() -> None:
     parsed = _PerceptionOutput(
         summary="pricing tiers",
-        regions=[Region(id="r1", type="list", content="Free / Pro", bbox=[0, 0, 0.5, 0.5])],
+        regions=[_PerceptionRegion(id="r1", type="list", content="Free / Pro")],
         raw_transcription="Free\nPro",
     )
     client, completions = fake_client(parsed)
@@ -85,6 +86,17 @@ async def test_sends_image_as_data_url_with_system_prompt() -> None:
     assert board.summary == "pricing tiers"
     assert board.regions[0].id == "r1"
     assert board.ts > 0
+    # Boxes are no longer requested from the model.
+    assert board.regions[0].bbox is None
+    region_schema = _PerceptionOutput.model_json_schema()["$defs"]["_PerceptionRegion"]
+    assert "bbox" not in region_schema["properties"]
+
+
+def test_model_schema_carries_no_implementation_asides() -> None:
+    """Docstrings become the schema `description` the model actually reads."""
+    schema = str(_PerceptionOutput.model_json_schema())
+    for leak in ("bbox", "server-assigned", "Model-facing"):
+        assert leak not in schema, f"{leak!r} is being sent to the model"
 
 
 async def test_api_failure_becomes_perception_error() -> None:

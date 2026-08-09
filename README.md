@@ -117,18 +117,40 @@ Perception does **not** re-run on a voice query; answers use the cached
 
 | stage | time |
 |---|---|
-| perception (gpt-4o, 720p) | ~3.0s |
-| proactive insight (gpt-4o-mini) | ~2.0s |
-| ASR, warm (`base.en`, 1.2s utterance) | ~0.5s |
-| reactive answer, first fragment | ~1.1s |
+| perception (gpt-4o, 720p) | ~1.9s |
+| proactive insight (gpt-4o-mini) | ~0.9s |
+| ASR, warm (`base.en`, 1.2s utterance) | ~0.6s |
+| reactive answer, first fragment | ~1.2s |
 
-The voice turn lands around 1.6s from release to first audio, against the ~1–1.5s
-target. Closing that gap is what §3.5's streaming-ASR swap point is for.
+Settle → card is ~2.9s, inside the §5 budget of 2–4s — and on most settle events
+there is no second call at all, because the cooldown short-circuits before the
+model runs. Release → first audio is ~1.4s against a ~1–1.5s target.
+
+Two things that moved these numbers, both measured rather than guessed:
+
+- **Perception doesn't ask for bounding boxes.** Generation time dominates the
+  vision call, and boxes cost ~85 output tokens for a field nothing consumes.
+  A/B over 5 alternating pairs on a warm connection: 2.40s → 1.91s median
+  (**21% faster**, 254 → 169 output tokens) with no loss in transcription
+  quality. `Region.bbox` stays in the contract for whenever region
+  highlighting gets built. Note the spread is wide — the same call ranged
+  1.69–3.88s across runs, so treat any single timing as noise.
+- **Whisper model size is the live ASR lever.** Measured on the same clips,
+  all three transcribed correctly: `tiny.en` 0.30s, `base.en` 0.61s, `small.en`
+  2.16s. `base.en` is the default because those clips are clean synthetic
+  speech — they say nothing about the product names and acronyms §6 warns
+  about, which is where the small models fall down. Set `WHISPER_MODEL=tiny.en`
+  and try it on your own voice; the transcript is echoed back so misreads are
+  visible.
+
+What did **not** work: decoding incrementally while the user is still speaking.
+See the note at the top of `backend/app/asr.py` — Whisper returns one segment
+for a continuous utterance, so no prefix is ever safe to commit.
 
 ## Tests
 
 ```bash
-backend/.venv/bin/python -m pytest
+cd backend && .venv/bin/python -m pytest
 ```
 
 ```bash

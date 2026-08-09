@@ -102,15 +102,33 @@ def wired_client() -> TestClient:
     return TestClient(app)
 
 
-def drain_answer(ws) -> str:
-    """Collect streamed fragments up to the final marker."""
-    parts: list[str] = []
-    while True:
+def read_until_answer(ws, limit: int = 30) -> list[dict]:
+    """Everything the server sent up to and including the final answer.
+
+    Tests assert over the collected set rather than a fixed sequence, so adding
+    or reordering a status message doesn't break every voice test.
+    """
+    seen: list[dict] = []
+    for _ in range(limit):
         msg = ws.receive_json()
-        assert msg["type"] == "answer"
-        if msg["final"]:
-            return "".join(parts)
-        parts.append(msg["text"])
+        seen.append(msg)
+        if msg["type"] == "answer" and msg["final"]:
+            return seen
+    raise AssertionError(f"no final answer; saw {[m.get('type') for m in seen]}")
+
+
+def answer_text(seen: list[dict]) -> str:
+    return "".join(m["text"] for m in seen if m["type"] == "answer" and not m["final"])
+
+
+def final_transcript(seen: list[dict]) -> str:
+    finals = [m["text"] for m in seen if m["type"] == "transcript" and m["final"]]
+    assert finals, "no final transcript was sent"
+    return finals[-1]
+
+
+def drain_answer(ws) -> str:
+    return answer_text(read_until_answer(ws))
 
 
 def test_full_voice_turn() -> None:
@@ -127,14 +145,12 @@ def test_full_voice_turn() -> None:
         ws.send_json({"type": "voice_chunk", "audio": b64(audio[half:])})
         ws.send_json({"type": "voice_end"})
 
-        assert ws.receive_json()["state"] == "transcribing"
-
-        transcript = ws.receive_json()
-        assert transcript["type"] == "transcript"
-        assert transcript["final"] is True
-        assert transcript["text"] == "what are we missing here"
-
-        reply = drain_answer(ws)
+        seen = read_until_answer(ws)
+        assert any(
+            m["type"] == "status" and m["state"] == "transcribing" for m in seen
+        )
+        assert final_transcript(seen) == "what are we missing here"
+        reply = answer_text(seen)
         assert reply.strip()
 
     session = app.state.sessions.get("s_voice")
@@ -170,9 +186,9 @@ def test_malformed_audio_chunk_does_not_kill_the_turn() -> None:
         ws.send_json({"type": "voice_chunk", "audio": b64(tone(1.0))})
         ws.send_json({"type": "voice_end"})
 
-        assert ws.receive_json()["state"] == "transcribing"
-        assert ws.receive_json()["type"] == "transcript"
-        assert drain_answer(ws).strip()
+        seen = read_until_answer(ws)
+        assert final_transcript(seen) == "what are we missing here"
+        assert answer_text(seen).strip()
 
 
 def test_asr_failure_is_reported_and_releases_the_turn() -> None:
@@ -206,11 +222,12 @@ def test_a_second_utterance_reuses_a_clean_buffer() -> None:
 
         for _ in range(2):
             ws.send_json({"type": "voice_start"})
-            ws.receive_json()
+            ws.receive_json()  # listening
             ws.send_json({"type": "voice_chunk", "audio": b64(tone(1.0))})
             ws.send_json({"type": "voice_end"})
-            ws.receive_json()  # transcribing
-            ws.receive_json()  # transcript
-            drain_answer(ws)
+            assert answer_text(read_until_answer(ws)).strip()
 
-    assert len(app.state.sessions.get("s_twice").conversation) == 2
+    session = app.state.sessions.get("s_twice")
+    assert len(session.conversation) == 2
+    # A fresh buffer each time: the second turn isn't the first one repeated.
+    assert session.conversation[1].query == "what are we missing here"

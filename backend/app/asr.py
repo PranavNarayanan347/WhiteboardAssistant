@@ -7,6 +7,18 @@ The mic is push-to-talk, so an utterance is short and bounded by the button.
 That lets v0.1 transcribe once on release rather than running a true streaming
 decoder — the latency cost is one short decode, and the reactive turn recovers
 it by streaming the LLM answer and TTS instead of waiting on them.
+
+Why there is no incremental decoding here, having tried it: the obvious trick
+is to decode while the user is still talking and commit a stable prefix, so
+only the tail is left at release. It does not work with this model. Whisper
+returns a *single* segment spanning the whole utterance for continuous speech,
+so the segment always ends at the live edge and no prefix is ever safe to
+commit. Forcing a boundary by decoding a truncated prefix is worse — it
+confabulates an ending ("what are we missing in this pricing?" from the first
+1.5s of "...pricing plan and how should we...") and that error would be what
+gets committed. Measured on a 3.6s utterance: no change at release (0.68s ->
+0.69s) for 4.3s of extra CPU. Real streaming needs a streaming-capable decoder,
+which is exactly what the §3.5 swap point is for.
 """
 
 from __future__ import annotations

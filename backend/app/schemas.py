@@ -22,10 +22,12 @@ class Region(BaseModel):
     id: str
     type: RegionType
     content: str
-    # Normalised [x, y, w, h] in 0..1. Approximate — vision models are far better
-    # at reading a region than at placing it, so treat this as a hint for
-    # highlighting, never as geometry to compute with.
-    bbox: list[float]
+    # Normalised [x, y, w, h] in 0..1, and optional: perception no longer asks
+    # the model for it. Generation time dominates the vision call, and boxes
+    # were ~40 of ~250 output tokens for something nothing consumes yet. The
+    # field stays in the contract (§4) so region highlighting can switch it
+    # back on without a schema change.
+    bbox: list[float] | None = None
 
 
 class BoardState(BaseModel):

@@ -14,7 +14,7 @@ from typing import Protocol
 from pydantic import BaseModel, Field
 
 from .config import settings
-from .schemas import BoardState, Region
+from .schemas import BoardState, Region, RegionType
 
 log = logging.getLogger("whiteboard.perception")
 
@@ -34,7 +34,6 @@ For each region:
   - `content`: what it says. For a list, join items with " / ". For a diagram, \
 describe the structure in words, e.g. "funnel: visitors -> trial -> paid". \
 For a table, give it row by row.
-  - `bbox`: approximate [x, y, width, height], each 0..1 relative to the image.
 
 Also give:
   - `summary`: one short line naming what the board is about. No commentary.
@@ -53,12 +52,32 @@ class PerceptionError(RuntimeError):
     """Perception failed — the caller should stay quiet rather than invent state."""
 
 
+# Note: pydantic docstrings become the schema `description` sent to the model,
+# so keep these terse and about the data — no implementation asides.
+#
+# This mirrors `Region` minus the box. Under strict structured outputs an
+# optional field must still be emitted as null, so the box is dropped from the
+# schema entirely rather than made optional. `Region.bbox` stays available for
+# whoever wires up region highlighting.
+class _PerceptionRegion(BaseModel):
+    """One visually grouped chunk of the board."""
+
+    id: str
+    type: RegionType
+    content: str
+
+
+# `ts` is server-assigned and so is not asked for. As above, keep the docstring
+# about the data — it is sent to the model as the schema description.
 class _PerceptionOutput(BaseModel):
-    """Model-facing schema. `ts` is server-assigned, so it is not asked for."""
+    """A transcription of everything on the whiteboard."""
 
     summary: str
-    regions: list[Region] = Field(default_factory=list)
+    regions: list[_PerceptionRegion] = Field(default_factory=list)
     raw_transcription: str
+
+    def to_regions(self) -> list[Region]:
+        return [Region(id=r.id, type=r.type, content=r.content) for r in self.regions]
 
 
 class Perceiver(Protocol):
@@ -143,7 +162,7 @@ class OpenAIPerceiver:
         return BoardState(
             ts=time.time(),
             summary=parsed.summary,
-            regions=parsed.regions,
+            regions=parsed.to_regions(),
             raw_transcription=parsed.raw_transcription,
         )
 

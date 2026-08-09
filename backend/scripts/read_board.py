@@ -57,9 +57,10 @@ async def main(paths: list[str]) -> int:
         print(f"took {time.perf_counter() - started:.2f}s using {settings.perception_model}")
         print(f"summary: {board.summary}")
         for region in board.regions:
-            box = ", ".join(f"{v:.2f}" for v in region.bbox)
             print(f"  [{region.id}] {region.type:<8} {region.content}")
-            print(f"           bbox({box})")
+            if region.bbox:
+                box = ", ".join(f"{v:.2f}" for v in region.bbox)
+                print(f"           bbox({box})")
         print("--- raw transcription ---")
         print(board.raw_transcription or "(nothing legible)")
 
